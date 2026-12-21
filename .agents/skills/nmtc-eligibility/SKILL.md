@@ -114,8 +114,9 @@ file; they are **derived from `nmtc-mapper` 0.6.1's pinned constants and source
 comments** (read 2026-09-14), not re-measured. 1,422 is the **July-2026 file's**
 figure, measured on 0.5.0 in an earlier session.*
 
-**A pre-0.4.2 install does not answer at all — and since 2026-09-03 it fails one
-step earlier than this skill used to say.** The Fund moved the C/N boundary in
+**A 0.4.0–0.4.1 install does not answer at all — and since 2026-09-03 it fails one
+step earlier than this skill used to say.** (0.3.3 and older are worse: on a fresh
+install they answer from sample data. See the sixth reason.) The Fund moved the C/N boundary in
 **July 2026**, folding the high-migration-rural route into column C and renaming
 that column's header. 0.4.1 pins column C's exact *pre*-July-2026 header string,
 so against the **July-2026** workbook — while that file was still being served at
@@ -134,12 +135,13 @@ hard load failure — download if cold, schema if warm. Either way 0.4.2 is the
 release that reads `C or N` and is therefore correct on both sides of the boundary
 move, and `>=0.6.2` is the floor that can load anything at all.
 
-*Provenance: **derived, not executed.** The download-before-parse control flow,
+*Provenance: the cold start was **executed** on 2026-12-21 (0.4.1 from PyPI, empty
+`HOME`: `EligibilityDownloadError`, 404). The warm-cache path is **derived, not
+executed**: the download-before-parse control flow,
 the retired URL literal and column index 2's two header strings were read from the
 `nmtc-mapper` **0.4.1 and 0.6.1 sdists** on **2026-09-14**
 (`nmtcmapper/data/loader.py`, `nmtcmapper/data/schema.py`,
-`nmtcmapper/exceptions.py`). No 0.4.1 install was run. The 404 was observed on
-2026-12-21, by request and by a cold 0.6.0 install, which pins the same URL.*
+`nmtcmapper/exceptions.py`).*
 
 **The fourth reason is the same defect one field over, and it is why the floor
 moved to `>=0.5.0`.** Through 0.4.3 `is_opportunity_zone` was a plain `bool`, so
@@ -183,17 +185,26 @@ enumeration copied into prose and left behind by the package — which is why th
 floor moved with the vocabulary rather than after it.
 
 **The sixth reason is data availability: no release below 0.6.2 can download the
-eligibility table on a fresh install.** The Fund has broken the pinned URL twice.
-On 2026-09-03 it retired the workbook every release through 0.6.0 pins; by
-December 2026 it stopped serving the `?file=` query route 0.6.1 pins. Both URLs
-answer **404** (executed 2026-12-21: 0.6.0 and 0.6.1, each installed from PyPI
-with an empty `HOME`, raise `EligibilityDownloadError` … *"not found (404)"* and
-answer no question in this skill). 0.6.2 uses the path route, which serves the
-same bytes 0.6.1 verified.
+eligibility table on a fresh install, and the oldest ones answer anyway.** Every
+release through 0.6.1 pins a cdfifund.gov URL that now answers **404**. Executed
+2026-12-21, all 17 releases, each installed from PyPI with an empty `HOME`:
+
+| release | URL it pins | on a fresh install |
+|---|---|---|
+| 0.1.0–0.3.0 | a 2024-08 `.xlsx` | prints "Download failed", loads **12 built-in sample tracts**, and answers from them |
+| 0.3.1–0.3.3 | the August-2025 `.xlsb`, retired 2026-09-03 | the same |
+| 0.3.4–0.6.0 | the August-2025 `.xlsb` | raises `EligibilityDownloadError` (*"not found (404)"*) |
+| 0.6.1 | the September-2026 `.xlsx` by the `?file=` route, since dropped | raises `EligibilityDownloadError` |
+| 0.6.2 | the same file by the path route | loads 85,395 tracts |
+
+**Releases before 0.3.4 therefore return false negatives.** All eight report
+`36005023702` as `❌ NO` / `INELIGIBLE`; it is eligible, Severe Distress. Nothing in
+the result says it came from sample data. **If a user has a "not eligible" answer
+from 0.3.3 or older, do not rely on it: re-run it on 0.6.2.**
 
 **The seventh reason is false text: 0.6.0 and 0.6.1 print Opportunity Zone 2.0
 lines that are wrong.** For tracts on Treasury's March 2026 list, `summary()` said
-that no tract had been designated. That has been false since Treasury announced the
+the designations had not been made. That has been false since Treasury announced the
 designations on 2026-11-05. For tracts off that list it printed a flat NO, although
 Notice 2026-67 §2.02(4)-(5) later recognized 130 of them as eligible for
 nomination. A warm cache lets those releases keep running and keep printing it.
@@ -671,15 +682,17 @@ package constant into prose.
 **`is_high_migration_rural` is the field that exposes a stale install.** It is
 one of the three routes to LIC status (§45D(e)(5)), and pre-0.4.2 the package
 surfaced it while excluding it from the verdict — see the install note. On a
-pre-0.4.2 install one of three things happens, and **all three mean the
+0.4.0–0.4.1 install one of three things happens, and **all three mean the
 eligibility verdict is wrong or absent**: on a **cold start** it never gets a file
 at all — the URL it pins was retired on 2026-09-03 and answers **404**, so it
 raises `EligibilityDownloadError` before any header is read; from a **warm cache**
 holding the **July-2026** workbook it reaches the header guard and raises
 `EligibilitySchemaError` at column index 2, returning nothing; from a cached
 **pre**-July-2026 workbook it returns `is_high_migration_rural=True` alongside
-`nmtc_eligible=False` — a result contradicting itself. The remedy for all three is
-the same: **upgrade to the `>=0.6.2` floor.** Check it with tract
+`nmtc_eligible=False` — a result contradicting itself. (On a cold
+start 0.3.4 raises the same download error, but it has no header check; 0.3.3 and
+older answer from 12 sample tracts. See the sixth reason.) The remedy is
+the same in every case: **upgrade to the `>=0.6.2` floor.** Check it with tract
 **`01013953500`**, the first of the 168. Executed 2026-12-21 on **0.6.2** against
 the Fund's September-2026 file, it returns `nmtc_eligible=True`,
 `is_high_migration_rural=True`, `distress_level='lic'`,
@@ -687,10 +700,9 @@ the Fund's September-2026 file, it returns `nmtc_eligible=True`,
 it fails both the ≥20%-poverty and ≤80%-AMI prongs and qualifies only through
 §45D(e)(5). If those four values do not come back, that is a finding worth
 reporting.
-The pre-0.4.2 load failure is **derived, not executed**: read from the
-`nmtc-mapper` 0.4.1 sdist on 2026-09-14, `download_eligibility_file()` raises
-`EligibilityDownloadError` on the retired URL and returns before
-`_validate_xlsb_header()` can run. The `EligibilitySchemaError` naming column index
+The cold-start failure was executed on 0.3.4, 0.4.0 and 0.4.1 on 2026-12-21. The
+warm-cache failure is **derived, not executed**, from the 0.4.1 sdist read on
+2026-09-14: the `EligibilitySchemaError` naming column index
 2's renamed header is what 0.4.1 did against the **July-2026** workbook while it was
 served, and what it still does from a warm cache holding that file.
 
@@ -781,9 +793,25 @@ report the meaning and do not quote the key as a finding):
 | `eligible-for-nomination` | "on Treasury's March 2026 eligible-tract list" |
 | `ineligible-on-treasury-inputs` | "not on Treasury's March 2026 list" — not "ineligible": Notice 2026-67 §2.02(4)-(5) later added 130 off-list tracts |
 | `ineligible-no-inputs-published` | the same, plus "that file had no poverty or income figure for this tract" |
-| `refused-connecticut-scheme` | "not answerable from this tract ID": Treasury keys Connecticut on planning regions (`09110`–`09190`), and this package's NMTC table on the legacy counties (`09001`–`09015`). The Notice 2026-67 Appendix uses the planning-region IDs too, so the user must look up that ID; searching for the legacy ID finds nothing |
+| `refused-connecticut-scheme` | "not answerable from this tract ID": Treasury keys Connecticut on planning regions (`09110`–`09190`), and this package's NMTC table on the legacy counties (`09001`–`09015`). The Notice 2026-67 Appendix uses the planning-region IDs too, so the user must look up that ID (below); searching for the legacy ID finds nothing |
 | `not-determined` | "that tract ID has no row in Treasury's March 2026 file" |
 | `no-tract` | "unknown — no census tract was resolved" |
+
+**Getting a Connecticut planning-region tract ID.** Two routes:
+
+- **From an address:** the Census Geocoder (`geocoding.geo.census.gov/geocoder/`,
+  "Find Geographies") with benchmark `Public_AR_Current` and vintage
+  `Current_Current`. Do not reuse this package's geocode: it asks for the 2020
+  vintage, which returns the legacy ID. 550 Main St, Hartford is `09003502100` on
+  the 2020 vintage and `09110502100` on the current one (executed 2026-12-21).
+- **From a legacy tract ID:** only the county part changes. Keep the last six digits
+  and look for them under `09110`–`09190`; Census's `rel2022` file
+  `acs22_cousub22_blkgrp20_st09.txt` gives the planning region for each 2020 block
+  group. Checked 2026-12-21: all 61 Connecticut tracts in the Notice 2026-67
+  Appendix have exactly one match by those six digits in this package's table, and
+  Census's file puts each match in the planning region the Appendix lists. Confirm
+  the region before reporting: `990000` and `990100` (water) repeat across counties,
+  and `09009343101` spans two regions.
 
 ## Worked example — verified-ineligible tract + the NaN honesty rule (executed)
 
@@ -1173,9 +1201,11 @@ is only as honest as this input.
   | `not-confirmed` | `None` | **"not confirmed as a 2018-round Opportunity Zone"** — never "not an Opportunity Zone" |
   | `no-tract` | `None` | **"unknown — no census tract was resolved"** (the address did not geocode) |
 
-  This property covers the 2018 round only. From 2027-01-01 a tract can be in the
-  2018 round, the 2027 round, both or neither, so no value of it is a complete OZ
-  answer after 2026-12-31.
+  This property covers the 2018 round only. From 2027-01-01 until the 2018 round ends
+  (2028-12-31; Puerto Rico 2027-12-31) a tract can be in the 2018 round, the 2027
+  round, both or neither; after that, only the 2027 round is in effect. So no value of
+  it is a complete OZ answer after 2026-12-31, and `designated` is not a current zone
+  for an investment dated after the 2018 round ends.
 
   **`is_opportunity_zone` is `Optional[bool]` and a `False` is never
   returnable** — so the caveat is now carried by the type and by `summary()`'s
@@ -1238,8 +1268,8 @@ is only as honest as this input.
   "sample"`; its 12 synthetic tracts are NEVER valid for a real answer.)
 
   **It has moved twice since September 2026, and 0.6.2 is the release that follows
-  it.** On 2026-09-03 the Fund replaced the workbook every release through 0.6.0
-  pins (`…/system/files?file=2025-08/NMTC_2016-2020_Severe_Deep_Distress_August-2025b.xlsb`)
+  it.** On 2026-09-03 the Fund replaced the workbook that 0.3.1 through 0.6.0
+  pin (`…/system/files?file=2025-08/NMTC_2016-2020_Severe_Deep_Distress_August-2025b.xlsb`)
   with `NMTC_LIC_Eligibility_Dataset_9_3_2026.xlsx`; 0.6.1 followed. By December
   2026 the `?file=` route 0.6.1 uses had stopped working too. The file is now
   served from the path route, `…/system/files/2026-09/NMTC_LIC_Eligibility_Dataset_9_3_2026.xlsx`,

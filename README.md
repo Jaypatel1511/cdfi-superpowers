@@ -34,12 +34,14 @@ correctly, with the methodology caveats those tools ship with.
 Versions were verified against live PyPI at time of writing; every code example
 in each skill was actually executed and shows real output. Where a floor is shown
 as `>=`, it is **load-bearing** and the skill says why. `nmtc-mapper >=0.6.2` is
-the floor for two reasons. **No earlier release can load its data on a fresh
-install**: the CDFI Fund retired the workbook URL every release through 0.6.0 pins
-on 2026-09-03, then stopped serving the route 0.6.1 pins, and both now answer
-**404**, so those installs raise `EligibilityDownloadError` on the first cold call
-and answer nothing. And **0.6.0 and 0.6.1 print false Opportunity Zone 2.0 text**:
-they deny that any 2027 zone has been designated, which has been untrue since
+the floor for two reasons. **No earlier release can load the Fund's table on a fresh
+install**: each pins a cdfifund.gov URL that now answers **404**. What happens next
+depends on the release. **0.1.0 through 0.3.3 fall back to 12 built-in sample tracts
+and answer from them, so they can return false negatives**: all eight report tract
+`36005023702` as `❌ NO`, although it is eligible, Severe Distress. 0.3.4 through
+0.6.1 raise `EligibilityDownloadError` and answer nothing. (All 17 releases run
+2026-12-21, each from PyPI with an empty `HOME`.) And **0.6.0 and 0.6.1 print false
+Opportunity Zone 2.0 text**: they deny that the 2027 designations exist, untrue since
 Treasury's 2026-11-05 announcement. 0.6.2 withdraws it. No nmtc-mapper release
 checks 2027 designation. `nmtc-screener >=0.1.1` is the floor because 0.1.0
 assumed the B loan is forgiven and presented the result as a subsidy; it also fails

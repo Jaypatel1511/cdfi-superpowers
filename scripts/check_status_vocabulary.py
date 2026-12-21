@@ -35,7 +35,12 @@ What it does — and the two things it refuses to do:
    that matches nothing FAILS rather than passing vacuously.
 7. No withdrawn text (``WITHDRAWN``) in any tracked text file outside
    CHANGELOG.md: claims that turned out false, and output labels a package has
-   renamed. Matching ignores case, line wraps, markdown emphasis and HTML tags.
+   renamed. Matching ignores case, line wraps, markdown emphasis and HTML tags,
+   and decodes HTML entities. Only real HTML tags are removed: the text between
+   the ``<`` and ``>`` of two version specifiers is text. Also no sentence that
+   states the designation status of 2027-round (OZ 2.0) zones: no package here
+   checks it, so a document must point to the published list. Sentences about the
+   2018 round are not touched.
 
 Run by hand from the repo root::
 
@@ -51,6 +56,7 @@ from __future__ import annotations
 
 import io
 import contextlib
+import html
 import pathlib
 import re
 import subprocess
@@ -81,19 +87,46 @@ DOC_GLOBS = (
 MIN_VOCABULARY_DOCS = 2
 KEY_DOC = ".agents/skills/nmtc-eligibility/SKILL.md"
 
-# Rule 7: withdrawn text, one tuple of words per phrase. Kept as separate words
-# so that this file does not itself contain any phrase it bans, and a plain grep
-# for one over the repo stays empty.
-WITHDRAWN = (
+# Rule 7: withdrawn text, as {label: pattern}. A plain phrase is written as separate
+# words so that this file does not itself contain any phrase it bans, and a plain
+# grep for one over the repo stays empty.
+def _phrase(*words: str) -> tuple[str, re.Pattern]:
+    return " ".join(words), re.compile(r"\s+".join(map(re.escape, words)), re.IGNORECASE)
+
+
+WITHDRAWN = dict([
     # nmtc-mapper 0.6.0-0.6.1 OZ 2.0 text; false since 2026-11-05.
-    ("designated", "yet"),
+    _phrase("designated", "yet"),
     # The OZ 2.0 labels nmtc-mapper 0.6.2 renamed.
-    ("OZ", "2.0", "Eligible:"),
-    ("Rural-Area", "QOZ"),
+    _phrase("OZ", "2.0", "Eligible:"),
+    _phrase("Rural-Area", "QOZ"),
     # This plugin's claim about oz-tracker; false since it was first published.
-    ("QOF", "modeling", "works"),
-    # The nmtc-calc release nmtc-screener >=0.1.1 refuses to run on.
-    ("nmtc-calc", "0.2.1"),
+    _phrase("QOF", "modeling", "works"),
+    # The nmtc-calc release nmtc-screener >=0.1.1 refuses to run on, with or
+    # without a version operator.
+    ("nmtc-calc at the refused release",
+     re.compile(r"nmtc-calc\s*[=<>~!]*=?\s*0\.2\.1(?!\d)", re.IGNORECASE)),
+])
+
+# Rule 7, the 2027 round: a statement of designation status, either way. Plain "were
+# designated" is left out on purpose: that is how the 2018 round is described. The
+# gap is bounded and stops at code and table separators, so that a status key in a
+# code block or a table row is not read as prose.
+DESIGNATION_CLAIM = re.compile(
+    r"\b(?:has|have|had)\s+(?:not\s+)?been\s+designated\b"
+    r"|\b(?:no|none|not|never|hasn't|haven't)\b[^|#=:;]{0,80}?\bdesignated\b",
+    re.IGNORECASE)
+ROUND_2027 = re.compile(r"\b2027\b|\bOZ\s*2(?:\.0)?\b|\bNotice\s+2026-67\b", re.IGNORECASE)
+ROUND_2018 = re.compile(r"\b2018\b|\bOZ\s*1(?:\.0)?\b", re.IGNORECASE)
+
+# The HTML elements a tracked document can contain. ``<0.6.2 ... >`` is not one.
+HTML_TAG = (
+    r"</?(?:a|abbr|article|aside|b|blockquote|body|br|button|caption|circle|code|dd|"
+    r"defs|details|div|dl|dt|em|figcaption|figure|footer|g|h[1-6]|head|header|hr|html|"
+    r"i|img|input|kbd|label|li|line|link|main|mark|meta|nav|ol|p|path|picture|polygon|"
+    r"polyline|pre|rect|script|section|small|source|span|strong|style|sub|summary|sup|"
+    r"svg|table|tbody|td|text|tfoot|th|thead|time|title|tr|u|ul|use|var|video)"
+    r"(?:\s+[\w:@.-]+(?:\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s\"'<>=]+))?)*\s*/?>"
 )
 WITHDRAWN_EXEMPT = {"CHANGELOG.md"}  # it quotes the text it withdraws
 
@@ -244,20 +277,85 @@ def check_document(path: pathlib.Path, vocab: tuple[str, ...], indeterminate: se
     return failures, vocabulary_bearing
 
 
+def normalise(text: str, *, keep_tags: bool = False) -> tuple[str, list[int]]:
+    """Return the text a reader sees, and the source offset of each character.
+
+    Tags, emphasis marks, line-start quote/comment markers and runs of whitespace
+    each become one space; entities are decoded. ``keep_tags`` leaves tags in
+    place, so that text inside an attribute (a meta description) is read too. A
+    blank line becomes a newline, so a sentence cannot run across paragraphs.
+    """
+    token = re.compile(
+        r"(?P<tag>" + HTML_TAG + r"|<!--|-->)"
+        r"|(?P<entity>&(?:#\d+|#[xX][0-9a-fA-F]+|\w+);)"
+        r"|(?P<noise>[*`]|^[ \t]*[>#]+)"
+        r"|(?P<char>.)",
+        re.MULTILINE | re.DOTALL | re.IGNORECASE)
+    out: list[str] = []
+    pos: list[int] = []
+    newlines = 0
+    for m in token.finditer(text):
+        s = m.group(0)
+        if m.lastgroup == "entity":
+            s = html.unescape(s)
+        elif m.lastgroup == "noise" or (m.lastgroup == "tag" and not keep_tags):
+            s = " "
+        for ch in s:
+            if ch in "\u00ad\u200b\u2060\ufeff":   # invisible
+                continue
+            ch = "-" if ch in "\u2010\u2011" else ch  # hyphen look-alikes
+            if ch.isspace():
+                newlines += ch == "\n"
+                if out and out[-1] in " \n":
+                    if newlines > 1:
+                        out[-1] = "\n"
+                    continue
+                ch = " "
+            else:
+                newlines = 0
+            out.append(ch)
+            pos.append(m.start())
+    return "".join(out), pos
+
+
+def designation_claims(flat: str) -> list[int]:
+    """Offsets of sentences that state the designation status of 2027-round zones.
+
+    A sentence is about the 2027 round if it names it, or if it names no round and
+    the sentence before it, in the same paragraph, names the 2027 round.
+    """
+    hits: list[int] = []
+    for para in re.finditer(r"[^\n]+", flat):
+        previous = ""
+        # A full stop inside "2.0" or "0.6.2" does not end a sentence.
+        for m in re.finditer(r".+?(?:[.!?](?=[\s\"')]|$)|$)", para.group(0)):
+            sentence = m.group(0)
+            about_2027 = ROUND_2027.search(sentence) or (
+                not ROUND_2018.search(sentence) and ROUND_2027.search(previous))
+            claim = DESIGNATION_CLAIM.search(sentence)
+            if claim and about_2027:
+                hits.append(para.start() + m.start() + claim.start())
+            previous = sentence
+    return hits
+
+
+def withdrawn_in(text: str) -> list[tuple[int, str]]:
+    """Return sorted (line number, label) for every withdrawn statement in text."""
+    hits: set[tuple[int, str]] = set()
+    for keep_tags in (False, True):
+        flat, pos = normalise(text, keep_tags=keep_tags)
+        found = [(m.start(), label) for label, rx in WITHDRAWN.items() for m in rx.finditer(flat)]
+        found += [(i, "whether 2027 zones are designated") for i in designation_claims(flat)]
+        hits.update((text.count("\n", 0, pos[i]) + 1, label) for i, label in found)
+    return sorted(hits)
+
+
 def check_withdrawn_text() -> tuple[list[str], int]:
     """Rule 7. Return (failures, number of text files scanned)."""
     listed = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
         cwd=ROOT, check=True, capture_output=True,
     ).stdout.decode("utf-8").split("\0")
-    patterns = [
-        (" ".join(words), re.compile(r"\s+".join(map(re.escape, words)), re.IGNORECASE))
-        for words in WITHDRAWN
-    ]
-    # Blank out emphasis, comment/quote markers and tags one-for-one, so
-    # offsets (and line numbers) survive and a wrapped phrase still matches.
-    noise = re.compile(r"[*`]|<[^<>]*>|^[ \t]*[>#]+", re.MULTILINE)
-    blank = lambda m: re.sub(r"[^\n]", " ", m.group(0))
 
     failures: list[str] = []
     scanned: set[str] = set()
@@ -270,11 +368,7 @@ def check_withdrawn_text() -> tuple[list[str], int]:
         except UnicodeDecodeError:
             continue  # an image
         scanned.add(rel)
-        flat = noise.sub(blank, text)
-        for phrase, rx in patterns:
-            for m in rx.finditer(flat):
-                line_no = text.count("\n", 0, m.start()) + 1
-                failures.append(f"{rel}:{line_no}: withdrawn text {phrase!r}")
+        failures += [f"{rel}:{line}: withdrawn text ({label})" for line, label in withdrawn_in(text)]
     for must in (KEY_DOC, "README.md", "docs/index.html", "references/package-index.md"):
         if must not in scanned:
             failures.append(f"withdrawn-text scan did not read {must}")
@@ -312,7 +406,7 @@ def main() -> int:
 
     withdrawn, n_scanned = check_withdrawn_text()
     all_failures.extend(withdrawn)
-    print(f"withdrawn text: {len(WITHDRAWN)} phrases over {n_scanned} text files; {len(withdrawn)} hit(s)")
+    print(f"withdrawn text: {len(WITHDRAWN)} phrases and the 2027 designation rule over {n_scanned} text files; {len(withdrawn)} hit(s)")
 
     if all_failures:
         print()
