@@ -25,7 +25,7 @@ correctly, with the methodology caveats those tools ship with.
 
 | Skill | What it does | Backed by |
 |---|---|---|
-| **nmtc-eligibility** | Is this address/tract NMTC eligible? Distress tier? Project feasibility? | nmtc-mapper >=0.6.1, nmtc-screener 0.1.0 |
+| **nmtc-eligibility** | Is this address/tract NMTC eligible? Distress tier? Project feasibility? | nmtc-mapper >=0.6.2, nmtc-screener >=0.1.1 |
 | **cdfi-peer-benchmark** | Benchmark a **bank** CDFI against FDIC peers (NIM, ROAA, capital, …) | cdfi-benchmark >=0.3.4 |
 | **hmda-analysis** | Pull HMDA LAR data and produce **descriptive** cuts + a CRA-**proxy** distribution | hmda-analyzer >=0.6.0 |
 | **credit-memo** | Generate a structured IC credit memo from the user's deal inputs — CDFI loans, NMTC deals, equity, grants, guarantees | credit-memo >=0.2.2 |
@@ -33,12 +33,20 @@ correctly, with the methodology caveats those tools ship with.
 
 Versions were verified against live PyPI at time of writing; every code example
 in each skill was actually executed and shows real output. Where a floor is shown
-as `>=`, it is **load-bearing** and the skill says why. `nmtc-mapper >=0.6.1` is
-the floor because **`>=0.6.0` admits an install that cannot load its data**: the
-CDFI Fund retired the eligibility-workbook URL on 2026-09-03, every release
-through 0.6.0 pins it, and it answers **403** — so a 0.6.0 install raises
-`EligibilityDownloadError` on its first cold call and answers nothing. 0.6.1
-retargets the loader. (0.6.0 remains the release where `eligibility_status`
+as `>=`, it is **load-bearing** and the skill says why. `nmtc-mapper >=0.6.2` is
+the floor for two reasons. **No earlier release can load the Fund's table on a fresh
+install**: each pins a cdfifund.gov URL that now answers **404**. What happens next
+depends on the release. **0.1.0 through 0.3.3 fall back to 12 built-in sample tracts
+and answer from them, so they can return false negatives**: all eight report tract
+`36005023702` as `❌ NO`, although it is eligible, Severe Distress. 0.3.4 through
+0.6.1 raise `EligibilityDownloadError` and answer nothing. (All 17 releases run
+2026-12-21, each from PyPI with an empty `HOME`.) And **0.6.0 and 0.6.1 print false
+Opportunity Zone 2.0 text**: they deny that the 2027 designations exist, untrue since
+Treasury's 2026-11-05 announcement. 0.6.2 withdraws it. No nmtc-mapper release
+checks 2027 designation. `nmtc-screener >=0.1.1` is the floor because 0.1.0
+assumed the B loan is forgiven and presented the result as a subsidy; it also fails
+with the current nmtc-calc 0.3.0. 0.1.1 reports such figures as refused, with the
+reason. (0.6.0 remains the release where `eligibility_status`
 gains its fifth value, `not-covered-territory`, and exports the vocabulary as
 `ELIGIBILITY_STATUS_VALUES` — below it an Island Area
 tract (AS, GU, MP, VI — outside the CDFI Fund table's universe by scope) is
@@ -107,7 +115,7 @@ See `references/caveats-and-limits.md` for the full boundary list.
 
 ## Version
 
-**cdfi-superpowers 2026.10.0** (CalVer, `YYYY.M.MINOR`; MINOR restarts at 0 when
+**cdfi-superpowers 2026.12.0** (CalVer, `YYYY.M.MINOR`; MINOR restarts at 0 when
 the month changes). The version lives at **five sites and they move together**:
 `.claude-plugin/plugin.json` (1), `.claude-plugin/marketplace.json` (2 — the
 marketplace `metadata` block and the plugin entry), this line, and the top

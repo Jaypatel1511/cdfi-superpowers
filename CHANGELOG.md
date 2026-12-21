@@ -2,6 +2,113 @@
 
 All notable changes to `cdfi-superpowers`. Versioning is CalVer (`YYYY.M.MINOR`).
 
+## 2026.12.0
+
+**A correction release. It withdraws false statements this plugin made or relayed,
+and moves two install floors to releases that work.** It follows nmtc-mapper 0.6.2, nmtc-screener
+0.1.1, oz-tracker 0.2.1, cdfidata 0.4.1 and nmtc-application-builder 1.7.4.
+
+### What was false, and since when
+
+- **"No tract is designated yet" (nmtc-eligibility). False since 2026-11-05**, when
+  Treasury announced the 2027 Opportunity Zone designations (listed in IRS Notice
+  2026-67: 6,576 tracts, 2027-01-01 through 2036-12-31). nmtc-mapper 0.6.0 and
+  0.6.1 print the line; this skill has quoted it in two worked examples since
+  2026.9.1 and told the AI to repeat it as printed. The same releases printed
+  `❌ NO` for tracts off Treasury's March 2026 list, 130 of which Notice 2026-67
+  §2.02(4)-(5) later recognized as eligible for nomination. **If this plugin told
+  you that a tract was not designated, or was not eligible, for the 2027 round,
+  check it against Notice 2026-67.**
+- **"The QOF modeling works" (oz-tracker). Never true.** The defects go back to
+  oz-tracker 0.1.0. The claim has been on the docs page since 2026-09-08 and in
+  `references/package-index.md` since 2026-09-21. oz-tracker 0.2.1 fixed two
+  defects: the OZ 1.0 step-up kept growing after 2026-12-31, and an `oz1`
+  investment dated 2027 or later was computed. These remain, each reproduced on
+  the published 0.2.1 wheel:
+  - the 10-year exclusion and the OZ 2.0 5-year step-up use days / 365.25, so an
+    exit on the exact anniversary can be denied;
+  - the 10-year exclusion has no end date;
+  - inclusion ignores the lesser-of-fair-market-value limit, for OZ 1.0 and OZ 2.0
+    alike (a $100k gain now worth $40k gives the same result as no loss);
+  - `current_fmv=0.0` is replaced with another value;
+  - partial sales and non-sale inclusion events cannot be entered;
+  - an `oz2` investment dated before 2027 gets OZ 2.0 rules;
+  - `is_rural=True` on an ordinary `qof` gets the 30% step-up that only a rural fund
+    earns.
+
+  An unreleased 2026.10.1 was prepared to withdraw this claim. It was never merged
+  or tagged. This release replaces it, with the defect list re-tested on 0.2.1.
+- **nmtc-screener 0.1.0's subsidy sentence.** With nmtc-calc 0.2.x, 0.1.0 reported a
+  net subsidy on the assumption that the B loan is "typically forgiven", and called
+  the blended QLICI coupon a cost of capital. The skill installed 0.1.0 without a
+  warning. With nmtc-calc 0.3.0 (2026-09-28), 0.1.0 raises `TypeError`, so a fresh
+  install of the skill's screener example failed from then until 0.1.1 was published.
+- **credit-memo's "Estimated Net Subsidy", relayed as a real subsidy.** credit-memo
+  0.2.2 computes it as investor equity less the CDE fee, which assumes the B loan is
+  forgiven at unwind, and the memo does not say so. The skill listed the figure with
+  no caveat, so an AI following it could report it as the deal's net subsidy. **If
+  this plugin gave you a net subsidy from a credit memo, treat it as investor equity
+  less the CDE fee and nothing more.**
+- **"A relocated Fund file answers 403, not 404."** The same retired URL that
+  answered 403 in September answers 404 today. The skill and
+  `references/data-source-map.md` now say either code can mean a moved file.
+
+### Changed
+
+- **Floors.** `nmtc-mapper >=0.6.2`: no earlier release can download the eligibility
+  table on a fresh install, and 0.6.2 withdraws the false text. All 17 releases were
+  run cold on 2026-12-21: 0.3.4 through 0.6.1 raise an error, and **0.1.0 through
+  0.3.3 answer from 12 sample tracts**, reporting the eligible tract `36005023702` as
+  `❌ NO`. Re-run any "not eligible" answer that came from 0.3.3 or older.
+  `nmtc-screener >=0.1.1` (new floor). Changed in the skill, `README.md`,
+  `llms.txt` and `references/package-index.md`.
+- **New OZ 2.0 rule in nmtc-eligibility.** The OZ 2.0 lines report Treasury's March
+  2026 eligible-tract list. The AI must say so, say that this is not designation,
+  and send the user to the published list. It must never say a tract is or is not a
+  2027 QOZ on the strength of this package. Connecticut users are told that the
+  published list uses planning-region tract IDs. This replaces the instruction to
+  quote the lines without interpreting them.
+- **2018-round OZ wording names the round** and its end date (2028-12-31; Puerto Rico
+  2027-12-31, Notice 2026-40). The rules for that line are otherwise unchanged.
+- **Refused screener figures.** `net_subsidy`, `net_subsidy_pct` and
+  `interest_savings_to_unwind` are reported as not computed, with the reason from
+  `subsidy_result.refused`; never as 0, and never computed by the AI.
+- **credit-memo: `is_opportunity_zone`.** `True` only when the user or a source names
+  the round and that round is in effect on the investment date; `False` only when the user has confirmed the tract is on neither the
+  2018 list nor the 2027–2036 designations; otherwise `None`.
+- **credit-memo: the net-subsidy rule.** Every NMTC memo now carries a one-sentence
+  note in `deal_summary` saying what the "Estimated Net Subsidy" line assumes, and the
+  AI must say the same in its reply and never quote the figure as the deal's subsidy.
+  The NMTC example shows both.
+- **Connecticut.** nmtc-eligibility says how to get the planning-region tract ID that
+  the 2027 list uses, from an address or from a legacy ID.
+- **Worked examples re-recorded** on nmtc-mapper 0.6.2 and nmtc-screener 0.1.1, from
+  PyPI in a fresh environment with an empty `HOME`. In the five `summary()` blocks
+  only the OZ 2.0 lines changed. The screener example is unchanged (`HIGH 95`); a
+  refused-figures example is new.
+- **Two notes became measurements.** Tract `01013953500` is now a recorded run, not a
+  prediction. High-migration-rural-and-not-deep is 1,096 tracts on the
+  September-2026 file; the skill had only bounded it (1,081–1,185).
+- **Package index and docs page.** Rows: nmtc-application-builder 1.7.4, cdfidata
+  0.4.1, oz-tracker 0.2.1. Chips set by hand to what the refresh job writes, because
+  the version gate requires it: nmtc-mapper 0.6.2 and oz-tracker 0.2.1. The docs page
+  now says its OZ status covers the 2018 round only.
+- **CI.** `NMTC_MAPPER_PIN` is 0.6.2. `scripts/check_status_vocabulary.py` also fails
+  if any of five withdrawn phrases, or a sentence about the 2027 round saying whether
+  zones have been designated, appears in a tracked text file other than this one.
+- Version 2026.10.0 → 2026.12.0 at the five sites `README.md` names.
+
+### Not affected
+
+- NMTC eligibility verdicts, distress tiers, status keys and field names. nmtc-mapper
+  0.6.2 changes none of them.
+- The 2018-round Opportunity Zone field and its line.
+- The feasibility score and its reasons.
+- cdfi-peer-benchmark, hmda-analysis and fair-lending-screening: no change.
+- No wrapped package changes here. The credit-memo skill is corrected (above), but
+  credit-memo 0.2.2 itself still renders the "Estimated Net Subsidy" line with no
+  disclosure. A credit-memo package fix is queued.
+
 ## 2026.10.0
 
 **`cdfi-peer-benchmark` raises its floor to `cdfi-benchmark >=0.3.4` and
