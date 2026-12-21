@@ -263,7 +263,7 @@ ImpactData(
     businesses_supported: int = 0,
     is_low_income_area: bool | None = None,     # tri-state
     is_nmtc_eligible: bool | None = None,       # tri-state
-    is_opportunity_zone: bool | None = None,    # tri-state
+    is_opportunity_zone: bool | None = None,    # tri-state — see the OZ rule below
     is_minority_borrower: bool | None = None,   # tri-state
     is_women_borrower: bool | None = None,      # tri-state
     census_tract: str | None = None,
@@ -286,6 +286,26 @@ Area"), `None` is omitted. `None` means "not determined," not "no." If the user
 has run `nmtc-eligibility`, carry its result through faithfully — including a
 `None` from an unresolved address. If eligibility has not been checked, leave
 `is_nmtc_eligible=None`; do not assume.
+
+**The OZ rule: `is_opportunity_zone` stays `None` unless a condition below is
+met.** The memo renders `True` as "✅ Opportunity Zone" and `False` as "❌ Not an
+Opportunity Zone", with no indication of which round. There are two: the 2018 round
+(through 2028-12-31; Puerto Rico 2027-12-31) and the 2027 round (2027-01-01 through
+2036-12-31, listed in IRS Notice 2026-67). From 2027-01-01 a tract can be in either,
+both or neither.
+
+| set | only when |
+|---|---|
+| `True` | the user or a source names the round. Say which round, and who or what said so, in `impact_narrative` |
+| `False` | the user has confirmed the tract is on **neither** list: not the 2018 list **and** not the 2027–2036 designations |
+| `None` | every other case, including "I don't think it's an OZ" and a tract checked against one list only |
+
+`nmtc-eligibility` reports the 2018 round only and never returns `False`. Its
+`designated` supports `True` with "2018 round" in the narrative; its
+`not-confirmed` is `None`. Its OZ 2.0 lines report Treasury's March 2026
+eligible-tract list, which is not designation: a tract on it does not get `True`,
+and a tract off it does not get `False`. After 2026-12-31 its answer is not a
+complete OZ answer.
 
 ### RiskFactor
 

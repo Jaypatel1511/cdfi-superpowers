@@ -10,7 +10,7 @@ were read from the installed package source **this session**; reachability marke
 | `ffiec.cfpb.gov` | CFPB HMDA API (LAR records) | hmda-analyzer | **Yes — verified** (2,000 RI records pulled) |
 | `api.fdic.gov/banks` | FDIC BankFind (institutions, call reports) | cdfi-benchmark | Not re-verified — blocked by the egress allowlist of the session that last updated this row. The former `banks.data.fdic.gov/api` host now answers HTTP 301 to this one; cdfi-benchmark 0.3.0 moved to the canonical host and keeps the old one only as `FDIC_API_BASE_LEGACY`. |
 | `geocoding.geo.census.gov` | Census geocoder (address → tract) | nmtc-mapper | **Yes — verified** (no cloud WAF) |
-| `www.cdfifund.gov` | CDFI Fund eligibility workbooks / award data | nmtc-mapper, cdfi-fund-tracker | Yes, but **URLs move, and a moved file answers 403 — not 404** — verified 2026-09-03, when the Fund replaced the NMTC LIC workbook and the retired `?file=` route began returning a Drupal access-denied page (host still 200). Every nmtc-mapper release through 0.6.0 pins the dead URL; 0.6.1 retargets it. |
+| `www.cdfifund.gov` | CDFI Fund eligibility workbooks / award data | nmtc-mapper, cdfi-fund-tracker | Yes, but **URLs move**. The Fund replaced the NMTC LIC workbook on 2026-09-03 and later stopped serving the `?file=` route. The retired URLs first answered 403 and answer **404** as of 2026-12-21 (host still 200). Every nmtc-mapper release through 0.6.1 pins a dead URL; 0.6.2 uses the path route and loads cold. |
 | `www.ffiec.gov` | FFIEC public CRA / census resources | cra-scraper | Partial — see cra-scraper note |
 | `crapes.fdic.gov` | FDIC CRA Performance Evaluation search | cra-scraper | **No — Cloudflare-blocked on cloud/datacenter IPs** |
 | `www.occ.gov` | OCC CRA evaluation resources | cra-scraper | Partial — see cra-scraper note |
@@ -48,10 +48,10 @@ and (for cra-scraper) would not defeat the Cloudflare IP-level block anyway.
   evidence about the host. Check egress yourself before relying on it.
 - The **CDFI Fund** dependency (nmtc-mapper's eligibility table) is the fragile
   one: files move, so a download can fail. On failure, report it — never guess
-  eligibility. **A relocated Fund file answers 403, not 404**, so a dead pin
-  reads as a blocked client and invites the wrong diagnosis; when the error is a
-  403 on a cdfifund.gov workbook, suspect a moved file and check the package for
-  a newer release before touching user agents or proxies (2026-09-03 was the
-  last such move; `nmtc-mapper` 0.6.1 followed it).
+  eligibility. **A relocated Fund file can answer 403 or 404** (the same retired
+  URL has done both), and a 403 reads as a blocked client and invites the wrong
+  diagnosis; on either code for a cdfifund.gov workbook, suspect a moved file and
+  check the package for a newer release before touching user agents or proxies
+  (`nmtc-mapper` 0.6.2 follows the latest move).
 - Anything touching CRA exam ratings will fail from a cloud runner; that is a
   property of the upstream host, not a bug to work around.

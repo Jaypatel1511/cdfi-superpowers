@@ -33,6 +33,9 @@ What it does — and the two things it refuses to do:
 6. A floor: at least ``MIN_VOCABULARY_DOCS`` vocabulary-bearing documents must
    be found, the nmtc-eligibility SKILL.md must be one of them, and a scan
    that matches nothing FAILS rather than passing vacuously.
+7. No withdrawn text (``WITHDRAWN``) in any tracked text file outside
+   CHANGELOG.md: claims that turned out false, and output labels a package has
+   renamed. Matching ignores case, line wraps, markdown emphasis and HTML tags.
 
 Run by hand from the repo root::
 
@@ -50,6 +53,7 @@ import io
 import contextlib
 import pathlib
 import re
+import subprocess
 import sys
 from unittest import mock
 
@@ -76,6 +80,22 @@ DOC_GLOBS = (
 # never lower it to make the gate pass.
 MIN_VOCABULARY_DOCS = 2
 KEY_DOC = ".agents/skills/nmtc-eligibility/SKILL.md"
+
+# Rule 7: withdrawn text, one tuple of words per phrase. Kept as separate words
+# so that this file does not itself contain any phrase it bans, and a plain grep
+# for one over the repo stays empty.
+WITHDRAWN = (
+    # nmtc-mapper 0.6.0-0.6.1 OZ 2.0 text; false since 2026-11-05.
+    ("designated", "yet"),
+    # The OZ 2.0 labels nmtc-mapper 0.6.2 renamed.
+    ("OZ", "2.0", "Eligible:"),
+    ("Rural-Area", "QOZ"),
+    # This plugin's claim about oz-tracker; false since it was first published.
+    ("QOF", "modeling", "works"),
+    # The nmtc-calc release nmtc-screener >=0.1.1 refuses to run on.
+    ("nmtc-calc", "0.2.1"),
+)
+WITHDRAWN_EXEMPT = {"CHANGELOG.md"}  # it quotes the text it withdraws
 
 NUMBER_WORDS = {
     1: "one", 2: "two", 3: "three", 4: "four", 5: "five",
@@ -224,6 +244,43 @@ def check_document(path: pathlib.Path, vocab: tuple[str, ...], indeterminate: se
     return failures, vocabulary_bearing
 
 
+def check_withdrawn_text() -> tuple[list[str], int]:
+    """Rule 7. Return (failures, number of text files scanned)."""
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=ROOT, check=True, capture_output=True,
+    ).stdout.decode("utf-8").split("\0")
+    patterns = [
+        (" ".join(words), re.compile(r"\s+".join(map(re.escape, words)), re.IGNORECASE))
+        for words in WITHDRAWN
+    ]
+    # Blank out emphasis, comment/quote markers and tags one-for-one, so
+    # offsets (and line numbers) survive and a wrapped phrase still matches.
+    noise = re.compile(r"[*`]|<[^<>]*>|^[ \t]*[>#]+", re.MULTILINE)
+    blank = lambda m: re.sub(r"[^\n]", " ", m.group(0))
+
+    failures: list[str] = []
+    scanned: set[str] = set()
+    for rel in sorted(set(filter(None, listed)) - WITHDRAWN_EXEMPT):
+        path = ROOT / rel
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue  # an image
+        scanned.add(rel)
+        flat = noise.sub(blank, text)
+        for phrase, rx in patterns:
+            for m in rx.finditer(flat):
+                line_no = text.count("\n", 0, m.start()) + 1
+                failures.append(f"{rel}:{line_no}: withdrawn text {phrase!r}")
+    for must in (KEY_DOC, "README.md", "docs/index.html", "references/package-index.md"):
+        if must not in scanned:
+            failures.append(f"withdrawn-text scan did not read {must}")
+    return failures, len(scanned)
+
+
 def main() -> int:
     vocab = tuple(ELIGIBILITY_STATUS_VALUES)
     indeterminate, determinate = derive_indeterminate_by_execution()
@@ -253,13 +310,17 @@ def main() -> int:
     if KEY_DOC not in bearing:
         all_failures.append(f"{KEY_DOC} does not carry the vocabulary — it is the document this gate exists for")
 
+    withdrawn, n_scanned = check_withdrawn_text()
+    all_failures.extend(withdrawn)
+    print(f"withdrawn text: {len(WITHDRAWN)} phrases over {n_scanned} text files; {len(withdrawn)} hit(s)")
+
     if all_failures:
         print()
         for f in all_failures:
             print("FAIL", f)
         print(f"\n{len(all_failures)} failure(s)")
         return 1
-    print("OK: every document agrees with the installed package")
+    print("OK: every document agrees with the installed package; no withdrawn text")
     return 0
 
 

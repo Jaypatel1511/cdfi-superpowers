@@ -33,6 +33,8 @@ name: Refresh package versions
 # vocabulary, bumping the pin is what turns that release into a failing run —
 # the notification this gate exists to produce. Three nmtc-mapper releases
 # silently falsified this plugin's prose before it existed (CHANGELOG 2026.9.1).
+# The same script also fails if withdrawn text (a false claim or a renamed
+# output label) reappears in any tracked text file except CHANGELOG.md.
 
 on:
   schedule:
@@ -47,7 +49,7 @@ permissions:
 env:
   # The nmtc-mapper release the vocabulary gate certifies the documents against.
   # Bump deliberately, after re-reading the skill against the new release.
-  NMTC_MAPPER_PIN: "0.6.1"
+  NMTC_MAPPER_PIN: "0.6.2"
 
 jobs:
   vocabulary-gate:
@@ -69,7 +71,7 @@ jobs:
       - name: Install the pinned nmtc-mapper
         run: python3 -m pip install --quiet "nmtc-mapper==${NMTC_MAPPER_PIN}"
 
-      - name: Check every document against the installed vocabulary
+      - name: Check every document against the installed vocabulary, and for withdrawn text
         run: python3 scripts/check_status_vocabulary.py
 
   version-claims-gate:

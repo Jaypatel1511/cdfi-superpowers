@@ -623,7 +623,8 @@ result.eligibility_status       # verified-eligible | verified-ineligible
                                 # | not-found | not-covered-territory
                                 # | geocode-failed
 result.distress_level           # deep | severe | lic | ineligible
-result.opportunity_zone_status  # designated | not-confirmed | no-tract
+result.opportunity_zone_status  # 2018 round only, not the 2027 zones:
+                                # designated | not-confirmed | no-tract
 
 # Or score an entire pipeline at once
 df = mapper.enrich(df, address_col="address")
@@ -686,8 +687,8 @@ lending_desert_score(df)     # low volume AND high denial rate — both required
       </div>
 
       <div class="pkg">
-        <div class="pkg-id"><a class="pkg-name" href="https://pypi.org/project/nmtc-mapper/">nmtc-mapper</a><span class="pkg-ver">0.6.1</span></div>
-        <p class="pkg-desc">Automated NMTC eligibility checking — geocode an address or tract and return Low-Income Community status, distress tier, poverty rate, tract MFI ratio and Opportunity Zone status. Enriches a whole DataFrame; bulk access to the full 85,395-tract table.</p>
+        <div class="pkg-id"><a class="pkg-name" href="https://pypi.org/project/nmtc-mapper/">nmtc-mapper</a><span class="pkg-ver">0.6.2</span></div>
+        <p class="pkg-desc">Automated NMTC eligibility checking — geocode an address or tract and return Low-Income Community status, distress tier, poverty rate, tract MFI ratio and 2018-round Opportunity Zone status. Does not check 2027 Opportunity Zone designation. Enriches a whole DataFrame; bulk access to the full 85,395-tract table.</p>
         <p class="pkg-note">Eligibility is tri-state. An address that can't be resolved returns <code>None</code>, not <code>False</code> — treating it as ineligible would fabricate a verified answer.</p>
       </div>
 
@@ -821,9 +822,9 @@ lending_desert_score(df)     # low volume AND high denial rate — both required
       <p style="max-width: var(--measure); margin: 1.15rem 0 .35rem; font-size: var(--step--1);">These two are listed here rather than quietly delisted. Both are installable, both do less than their name suggests, and both say so in their own PyPI summary before you install them. That is the standard the rest of the suite is held to as well — it's only more visible here.</p>
 
       <div class="pkg">
-        <div class="pkg-id"><a class="pkg-name" href="https://pypi.org/project/oz-tracker/">oz-tracker</a><span class="pkg-ver">0.2.0</span></div>
+        <div class="pkg-id"><a class="pkg-name" href="https://pypi.org/project/oz-tracker/">oz-tracker</a><span class="pkg-ver">0.2.1</span></div>
         <p class="pkg-desc">Opportunity Zone tracker — Qualified Opportunity Fund tax-benefit and portfolio modeling.</p>
-        <p class="pkg-note">OZ tract lookup is non-functional in 0.2.0. Both upstream data sources return 404, so the package raises a typed error rather than returning a fabricated result. The QOF modeling works.</p>
+        <p class="pkg-note">OZ tract lookup is non-functional in 0.2.1. Both upstream data sources return 404, so the package raises a typed error rather than returning a fabricated result. The QOF tax-benefit figures are not a tax result: 0.2.1 corrected the OZ 1.0 step-up, but known errors remain in the 10-year exclusion test, the fair-market-value limit on included gain, and partial or non-sale exits.</p>
       </div>
 
       <div class="pkg">
